@@ -325,6 +325,11 @@ const f14 = (nm) => 2997.92458 / nm;      // 진동수 (×10¹⁴ Hz)
 const fx = (x, d = 2) => x.toFixed(d).replace("-", "−");
 let TRASH = [];
 const keep = (x) => { TRASH.push(x); return x; };
+// 좁은 화면(세로로 긴 3D 창)에서는 카메라를 뒤로 물려 장면이 잘리지 않게
+function fitR(r) { const asp = canvas.clientWidth / Math.max(1, canvas.clientHeight); return r * Math.pow(Math.max(1, 1.35 / asp), 0.85); }
+function camFit(c, ms) { camTo(c[0], fitR(c[1]), c[2], c[3], ms); }
+// 보이지 않는 누르기 판: 작은 구조도 쉽게 눌러 설명을 볼 수 있게
+function pickZone(w, h, pos, info) { const m = B.MeshBuilder.CreatePlane("pz", { width: w, height: h, sideOrientation: B.Mesh.DOUBLESIDE }, scene); m.position.copyFrom(pos); m.visibility = 0; m.metadata = { info }; if (glow) glow.addExcludedMesh(m); return m; }
 function sweep() { TRASH.forEach((x) => { try { x.dispose(); } catch (e) { /* 무시 */ } }); TRASH = []; PTS.length = 0; stars(); }
 function emat(hex, a = 1) { const m = keep(new B.StandardMaterial("em", scene)); m.disableLighting = true; m.emissiveColor = C3.FromHexString(hex); m.diffuseColor = C3.Black(); m.specularColor = C3.Black(); if (a < 1) m.alpha = a; m.backFaceCulling = false; return m; }
 function metal(hex, e = 0.1) { const m = keep(new B.StandardMaterial("mt", scene)); m.diffuseColor = C3.FromHexString(hex); m.emissiveColor = C3.FromHexString(hex).scale(e); m.specularColor = new C3(0.85, 0.85, 0.85); m.specularPower = 48; m._base = C3.FromHexString(hex); m._e = e; return m; }
@@ -349,7 +354,7 @@ function wtube(n, radius, mat) {
 function setTube(m, fn) { const p = m._path; for (let i = 0; i < p.length; i++) fn(i, p[i], p.length); B.MeshBuilder.CreateTube("wt", { path: p, radius: m._r, instance: m }); }
 const perpOf = (d) => { const p = V.Cross(d, new V(0, 0, 1)); if (p.lengthSquared() < 1e-4) V.CrossToRef(d, new V(1, 0, 0), p); return p.normalize(); };
 class Pho {   // 빛알(광자) 하나: 파장에 맞는 색과 물결
-  constructor(len = 2.2, amp = 0.2, r = 0.05) { this.len = len; this.amp = amp; this.mat = emat("#ffffff"); this.m = wtube(150, r, this.mat); this.m.setEnabled(false); this.nm = 0; this.lv = 0.2; }
+  constructor(len = 2.2, amp = 0.2, r = 0.05, n = 150) { this.len = len; this.amp = amp; this.mat = emat("#ffffff"); this.m = wtube(n, r, this.mat); this.m.setEnabled(false); this.nm = 0; this.lv = 0.2; }
   color(nm) { if (nm !== this.nm) { this.nm = nm; const c = wl2rgb(nm); this.mat.emissiveColor.set(c[0], c[1], c[2]); this.lv = 0.17 * Math.pow(nm / 400, 0.85); } }
   place(head, dir, nm, s = 1, perp) {
     this.color(nm); perp = perp || perpOf(dir); const L = this.len * s, A = this.amp * s, lv = this.lv * s;
@@ -428,15 +433,17 @@ const ST_A = [
 const CAM_A = [[v3(3, 0, 0), 27, -Math.PI / 2, 1.38], [v3(2, 0, 0), 31, -Math.PI / 2 - 0.15, 1.3], [v3(2, 0, 0), 30, -Math.PI / 2, 1.38], [CH.add(v3(0, 0, 0)), 30, -Math.PI / 2 - 0.2, 1.3], [v3(2, -7, 0), 46, -Math.PI / 2, 1.35]];
 const LEV1 = [[0, 0], [3.2, 0], [3.6, 1], [11.0, 1], [11.35, 0], [12.6, 0], [13.0, 1], [14.3, 1], [14.65, 0], [18.0, 0], [18.4, 1], [21.0, 1], [21.35, 0]];
 function lev1(t) { const L = LEV1; if (t >= L[L.length - 1][0]) return 0; for (let i = 1; i < L.length; i++) if (t < L[i][0]) { const [a, va] = L[i - 1], [b, vb] = L[i]; return lerp(va, vb, smooth(a, b, t)); } return 0; }
-const D1 = v3(0.45, 0.75, -0.5).normalize(), D2 = v3(-0.55, -0.6, 0.55).normalize();
+const D1 = v3(0.75, 0.55, -0.35).normalize(), D2 = v3(-0.55, -0.6, 0.55).normalize();
+const DS = v3(1, -0.42, 0).normalize(), PS = v3(0.42, 1, 0).normalize();   // 유도 방출: 준위 그림 아래로 비스듬히 지나간다
 const PH1 = [   // 빛알: [시작, 끝, 출발점, 도착점, 위아래 어긋남]
   [1.6, 3.2, v3(-16, 0, 0), v3(-0.2, 0, 0)], [11.0, 13.8, D1.scale(R2), D1.scale(R2 + 16)], [11.6, 12.6, v3(-10, 0, 0), v3(-0.2, 0, 0)], [14.3, 17.0, D2.scale(R2), D2.scale(R2 + 16)],
-  [16.8, 18.0, v3(0, -12, 0), v3(0, -0.2, 0)], [19.0, 21.0, v3(-20, 0, 0), v3(0, 0, 0)], [21.0, 24.2, v3(0, 0.4, 0), v3(22, 0.4, 0)], [21.0, 24.2, v3(0, -0.4, 0), v3(22, -0.4, 0)]];
+  [16.8, 18.0, v3(0, -12, 0), v3(0, -0.2, 0)], [19.0, 21.0, DS.scale(-20), v3(0, 0, 0)], [21.0, 24.2, PS.scale(0.4), PS.scale(0.4).add(DS.scale(22))], [21.0, 24.2, PS.scale(-0.4), PS.scale(-0.4).add(DS.scale(22))]];
 function atomMesh(c, s = 1, info) {
   const n = ball(0.62 * s, c, emat(COL.p), INFO.nucleus);
   const rings = [R1, R2].map((r, j) => { const m = B.MeshBuilder.CreateTorus("ar", { diameter: 2 * r * s, thickness: 0.05 * s, tessellation: 72 }, scene); m.rotation.x = Math.PI / 2; m.position.copyFrom(c); m.material = emat(j ? "#5a4a2a" : "#2b4570"); m.isPickable = false; return m; });
   const e = ball(0.38 * s, c, emat(COL.e), info || INFO.electron);
-  return { c, s, e, rings, all: [n, e, ...rings], a: hsh(c.x, c.y) * 6 };
+  const z = pickZone(2 * (R2 + 0.3) * s, 2 * (R2 + 0.3) * s, c.add(v3(0, 0, 0.3)), INFO.orbit);   // 궤도 둘레를 누르면 설명
+  return { c, s, e, rings, all: [n, e, z, ...rings], a: hsh(c.x, c.y) * 6 };
 }
 function placeE(A, lev, w) { const r = lerp(R1, R2, lev) * A.s, a = A.a + w / (0.6 + lev); A.e.position.set(A.c.x + r * Math.cos(a), A.c.y + r * Math.sin(a), A.c.z); A.rings[1].material.emissiveColor.copyFrom(C3.FromHexString("#5a4a2a").scale(1 + 1.6 * lev)); }
 function buildThree() {
@@ -444,6 +451,7 @@ function buildThree() {
   NA.A = atomMesh(v3(0, 0, 0));
   // 에너지 준위 그림
   [LD.y1, LD.y2].forEach((y, j) => box(4.2, 0.09, 0.09, v3(LD.x, y, 0), emat(j ? "#ffb347" : "#7fa8d8")));
+  pickZone(5.2, 6, v3(LD.x, 0, 0.3), INFO.level);
   NA.mk = ball(0.45, v3(LD.x, LD.y1 + 0.3, 0), emat(COL.e));
   NA.up = wire([v3(LD.x - 1.3, LD.y1 + 0.1, 0), v3(LD.x - 1.3, LD.y2 - 0.1, 0)], 0.07, emat("#66e09a")); NA.dn = wire([v3(LD.x + 1.3, LD.y1 + 0.1, 0), v3(LD.x + 1.3, LD.y2 - 0.1, 0)], 0.07, emat("#ff9a5a"));
   tag(H`$E_2$ 들뜬 상태`, v3(LD.x + 3.6, LD.y2, 0), "val"); tag(H`$E_1$ 바닥 상태`, v3(LD.x + 3.6, LD.y1, 0), "val"); tag(H`$hf = E_2 - E_1$`, v3(LD.x, 0, 0), "dim");
@@ -451,12 +459,12 @@ function buildThree() {
   // 줄지은 원자들
   NA.ch = []; for (let k = 0; k < 6; k++) NA.ch.push(atomMesh(CH.add(v3(CHX(k), 0, 0)), 0.62));
   NA.cp = []; for (let j = 0; j < 16; j++) NA.cp.push(new Pho(1.7, 0.18, 0.045));
-  NA.cTag = tag("", () => (TL.t > 27 && TL.t < 40 ? CH.add(v3(Math.min(16, -16 + 4 * (TL.t - 27)), 2.6, 0)) : null), "hot");
+  NA.cTag = tag("", () => (TL.t > 27 && TL.t < 36.5 ? CH.add(v3(Math.min(13, -16 + 4 * (TL.t - 27)), 2.6, 0)) : null), "hot");
   tag("빛알을 흡수 → 위로", win(3.2, 8, () => v3(0, 4.4, 0)), "hot");
   tag("제멋대로 방향으로 나간다", win(11.4, 16.4, () => v3(0, 4.4, 0)), "hot");
-  tag("쌍둥이 빛알: 진동수·방향·위상이 같다", win(21.2, 26, () => v3(10, 1.6, 0)), "hot");
+  tag("쌍둥이 빛알: 진동수·방향·위상이 같다", win(21.2, 26, () => DS.scale(9).add(v3(0, -1.6, 0))), "hot");
   tag("들뜬 원자", win(26, 36, () => CH.add(v3(-10, -3, 0))), "dim");
-  NA.lab = tag("", () => v3(0, -4.4, 0), "dim");
+  NA.lab = tag("", () => (TL.t > 25.5 ? null : v3(0, -4.4, 0)), "dim");
 }
 function updThree(t, dt) {
   WT += dt;
@@ -465,12 +473,12 @@ function updThree(t, dt) {
   const d = (lev1(t + 0.25) - lev1(t - 0.25)); NA.up.setEnabled(d > 0.05); NA.dn.setEnabled(d < -0.05);
   NA.lab.el.textContent = t > 25.5 ? "" : lv > 0.5 ? "들뜬 상태 (E₂)" : "바닥 상태 (E₁)";
   const chOn = t > 24.5; NA.ch.forEach((A) => A.all.forEach((m) => m.setEnabled(chOn)));
-  PH1.forEach(([a, b, p, q], j) => { const o = NA.ph[j]; if (t < a || t > b) { o.hide(); return; } const u = (t - a) / (b - a), dir = q.subtract(p).normalize(); o.place(V.Lerp(p, q, u).add(dir.scale(1.0)), dir, LNM, 1, j >= 5 ? v3(0, 1, 0) : null); });
+  PH1.forEach(([a, b, p, q], j) => { const o = NA.ph[j]; if (t < a || t > b) { o.hide(); return; } const u = (t - a) / (b - a), dir = q.subtract(p).normalize(); o.place(V.Lerp(p, q, u).add(dir.scale(1.0)), dir, LNM, 1, j >= 5 ? PS : null); });
   // 줄지은 원자: 빛알이 지나갈 때마다 두 배
   let n = 1; for (let k = 0; k < 6; k++) { const tk = CHT(k), l = t < tk ? 1 : 1 - smooth(tk, tk + 0.35, t); placeE(NA.ch[k], l, WT * 1.6 + k); if (t >= tk + 0.1) n *= 2; }
-  const on = t > 27 && t < 40, hx = -16 + 4 * (t - 27), m = Math.min(16, n);
+  const on = t > 27 && t < 36.5, hx = -16 + 4 * (t - 27), m = Math.min(16, n);
   NA.cp.forEach((o, j) => { if (!on || j >= m) { o.hide(); return; } const row = j % 4, col = Math.floor(j / 4); o.place(CH.add(v3(hx, (row - 1.5) * 0.62, (col - 1.5) * 0.62)), v3(1, 0, 0), LNM, 0.9, v3(0, 1, 0)); });
-  if (on) NA.cTag.el.textContent = `빛알 ${n}개`;
+  if (on) NA.cTag.el.textContent = n > 16 ? `빛알 ${n}개 (그림은 16개만)` : `빛알 ${n}개`;
 }
 function graphThree(t, i) {
   const cv = $("graph"); if (!cv) return; const g = cv.getContext("2d"), W = cv.width, Hh = cv.height; g.clearRect(0, 0, W, Hh);
@@ -481,25 +489,25 @@ function graphThree(t, i) {
     const arr = (x, ya, yb, col) => { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 4; g.beginPath(); g.moveTo(x, ya); g.lineTo(x, yb); g.stroke(); const s = Math.sign(yb - ya); g.beginPath(); g.moveTo(x, yb + 4 * s); g.lineTo(x - 9, yb - 12 * s); g.lineTo(x + 9, yb - 12 * s); g.fill(); };
     for (let k = 0; k < 3; k++) {
       const x0 = k * cw, on = k === i, a = on ? 1 : 0.35; g.globalAlpha = a;
-      if (on) { g.strokeStyle = "#7fe7ff"; g.lineWidth = 2; g.strokeRect(x0 + 4, 40, cw - 8, Hh - 70); }
+      if (on) { g.strokeStyle = "#7fe7ff"; g.lineWidth = 2; g.strokeRect(x0 + 4, 44, cw - 8, Hh - 56); }
       g.strokeStyle = "#ffb347"; g.lineWidth = 3; g.beginPath(); g.moveTo(x0 + 30, y2); g.lineTo(x0 + cw - 30, y2); g.stroke();
       g.strokeStyle = "#7fa8d8"; g.beginPath(); g.moveTo(x0 + 30, y1); g.lineTo(x0 + cw - 30, y1); g.stroke();
       const cx = x0 + cw / 2;
       if (k === 0) { sq(x0 + 14, y1 - 140, cx - 14, y1 - 30, red); arr(cx, y1 - 8, y2 + 10, "#66e09a"); }
       if (k === 1) { arr(cx, y2 + 8, y1 - 10, "#ff9a5a"); sq(cx + 10, y1 - 40, x0 + cw - 10, y1 - 150, red); }
       if (k === 2) { sq(x0 + 10, (y1 + y2) / 2 + 20, cx - 16, (y1 + y2) / 2 + 20, red); arr(cx, y2 + 8, y1 - 10, "#ff9a5a"); sq(cx + 14, (y1 + y2) / 2 + 8, x0 + cw - 8, (y1 + y2) / 2 + 8, red); sq(cx + 14, (y1 + y2) / 2 + 32, x0 + cw - 8, (y1 + y2) / 2 + 32, red); }
-      g.fillStyle = "#dfe8f5"; g.font = `bold 20px ${F}`; g.textAlign = "center"; g.fillText(names[k], cx, 30 + 40);
-      g.font = `15px ${F}`; g.fillStyle = "#a9b9cc"; g.fillText(["빛알 1 → 0", "빛알 0 → 1 (제멋대로)", "빛알 1 → 2 (쌍둥이)"][k], cx, Hh - 46);
-      g.fillStyle = "#ffb347"; g.fillText("E₂", x0 + 18, y2 - 8); g.fillStyle = "#7fa8d8"; g.fillText("E₁", x0 + 18, y1 - 8);
+      g.fillStyle = "#dfe8f5"; g.font = `bold 23px ${F}`; g.textAlign = "center"; g.fillText(names[k], cx, 30 + 44);
+      g.font = `19px ${F}`; g.fillStyle = "#c3d0de"; g.fillText(["빛알 1 → 0", "빛알 0 → 1", "빛알 1 → 2"][k], cx, Hh - 50); g.fillText(["", "(제멋대로)", "(쌍둥이)"][k], cx, Hh - 26);
+      g.font = `20px ${F}`; g.textAlign = "left"; g.fillStyle = "#ffb347"; g.fillText("E₂", x0 + 12, y2 - 10); g.fillStyle = "#7fa8d8"; g.fillText("E₁", x0 + 12, y1 - 10); g.textAlign = "center";
     }
-    g.globalAlpha = 1; g.textAlign = "left"; g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛과 원자가 만나는 세 가지 방법", 14, 26);
+    g.globalAlpha = 1; g.textAlign = "left"; g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛과 원자가 만나는 세 가지 방법", 14, 28);
     return;
   }
   const L = 64, R = W - 16, T = 74, Bm = Hh - 60;
   const A = axes(g, W, Hh, L, R, T, Bm, -0.6, 6.6, 0, 70, [[0, "처음"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"]], [[0, "0"], [16, "16"], [32, "32"], [64, "64"]], "지나간 들뜬 원자 수", null);
-  for (let k = 0; k <= 6; k++) { const n = 2 ** k, on = k === 0 ? t > 27 : t >= CHT(k - 1) + 0.1; g.fillStyle = on ? red : "rgba(255,120,120,.15)"; g.fillRect(A.X(k) - 16, A.Y(n), 32, A.Y(0) - A.Y(n)); g.fillStyle = on ? "#fff" : "#7c8ea4"; g.font = `16px ${F}`; g.textAlign = "center"; g.fillText(String(n), A.X(k), A.Y(n) - 8); }
-  g.textAlign = "left"; g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛알의 수: 원자 하나를 지날 때마다 두 배", 14, 26);
-  g.font = `16px ${F}`; g.fillStyle = "#a9b9cc"; g.fillText("유도 방출이 이어지면 빛이 기하급수로 불어난다", 14, 52);
+  for (let k = 0; k <= 6; k++) { const n = 2 ** k, on = k === 0 ? t > 27 : t >= CHT(k - 1) + 0.1; g.fillStyle = on ? red : "rgba(255,120,120,.15)"; g.fillRect(A.X(k) - 16, A.Y(n), 32, A.Y(0) - A.Y(n)); g.fillStyle = on ? "#fff" : "#7c8ea4"; g.font = `20px ${F}`; g.textAlign = "center"; g.fillText(String(n), A.X(k), A.Y(n) - 8); }
+  g.textAlign = "left"; g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛알의 수: 원자를 지날 때마다 두 배", 14, 28);
+  g.font = `19px ${F}`; g.fillStyle = "#c3d0de"; g.fillText("유도 방출이 이어지면 빛이 기하급수로 불어난다", 14, 56);
 }
 
 // ═════════════════════════ ② 밀도 반전과 펌핑 ═════════════════════════
@@ -509,17 +517,17 @@ const LVC = ["#3f6fb0", "#4fd1c5", "#ffb347", "#c77dff"];   // 바닥, 아래 �
 const ST_I = [
   { n: "보통 때: 거의 모두 바닥 상태", t0: 0, cfg: { L: 2, pump: 0, sp: 0.8, seeds: [1.5, 3.8, 6] }, d: H`보통 온도에서는 원자 대부분이 <b>바닥 상태</b>에 있다. 이런 물질에 빛을 보내면 유도 방출보다 <b>흡수</b>가 훨씬 많이 일어나 빛이 약해진다.` },
   { n: "두 준위로는 반을 넘지 못한다", t0: 8, cfg: { L: 2, pump: 1.4, sp: 0.1, seeds: [14.2] }, d: H`같은 에너지의 빛으로 세게 비춰(펌핑) 올려 보자. 빛은 올리기(흡수)도 하지만 똑같은 비율로 내리기(유도 방출)도 한다. 그래서 들뜬 원자는 아무리 해도 <b>절반</b>까지만 늘어난다 — 증폭이 안 된다.` },
-  { n: "세 준위: 루비의 비밀", t0: 17, cfg: { L: 3, pump: 0.32, sp: 0.01, seeds: [] }, d: H`루비 속 크로뮴 이온은 초록빛을 흡수해 높은 <b>펌핑 준위</b>(보라)로 올라갔다가 곧바로 <b>준안정 상태</b>(주황)로 떨어진다. 준안정 상태는 수명이 약 3 ms로 보통 들뜬 상태보다 10만 배 길어 원자가 <b>쌓인다</b>. 위 준위가 아래 준위보다 많아지는 것이 <b>밀도 반전</b>이다.` },
+  { n: "세 준위: 루비의 비밀", t0: 17, cfg: { L: 3, pump: 0.32, sp: 0.01, seeds: [] }, d: H`루비 속 크로뮴 이온은 초록·파랑 빛을 흡수해 높은 <b>펌핑 준위</b>(보라)로 올라갔다가 곧바로 <b>준안정 상태</b>(주황)로 떨어진다. 준안정 상태는 수명이 약 3 ms로 보통 들뜬 상태(약 $10^{-8}$ s)보다 30만 배쯤 길어 원자가 <b>쌓인다</b>. 위 준위가 아래 준위보다 많아지는 것이 <b>밀도 반전</b>이다.` },
   { n: "밀도 반전이면 빛이 불어난다", t0: 28, cfg: { L: 3, pump: 0.32, sp: 0.01, inv: 0.85, seeds: [28.8, 32.2, 35.0] }, d: H`밀도 반전이 된 매질에 빛알이 들어오면 흡수보다 <b>유도 방출</b>이 많아 빛알이 사태처럼 불어난다. 원자들은 빛을 내주고 바닥 상태로 돌아가고, 펌핑이 다시 올려 보낸다.` },
-  { n: "네 준위: 더 쉬운 반전", t0: 37, cfg: { L: 4, pump: 0.32, sp: 0.01, seeds: [40.5, 42.5] }, d: H`아래 레이저 준위(청록)가 바닥 상태보다 조금 위에 있고 금방 비워지면, 위 준위에 원자 몇 개만 올라가도 곧바로 반전이 된다. 헬륨–네온 레이저, Nd:YAG 레이저, 반도체 레이저가 이런 구조이다.` }];
+  { n: "네 준위: 더 쉬운 반전", t0: 37, cfg: { L: 4, pump: 0.1, sp: 0.01, seeds: [40.5, 42.5] }, d: H`아래 레이저 준위(청록)가 바닥 상태보다 조금 위에 있고 금방 비워지면, 위 준위에 원자 몇 개만 올라가도 곧바로 반전이 된다. 세 준위처럼 절반 넘게 올릴 필요가 없어 펌핑이 약해도 된다. 헬륨–네온 레이저, Nd:YAG 레이저가 이런 구조이다.` }];
 const CAM_I = [[v3(6, 0, 0), 38, -Math.PI / 2, 1.42], [v3(6, 0, 0), 38, -Math.PI / 2 - 0.1, 1.38], [v3(6, 0, 0), 39, -Math.PI / 2 - 0.15, 1.35], [v3(5, 0, 0), 37, -Math.PI / 2 + 0.12, 1.36], [v3(6, 0, 0), 39, -Math.PI / 2, 1.38]];
 const LVY = { 2: [-3.2, null, 2.0, null], 3: [-3.2, null, 1.6, 3.6], 4: [-3.6, -1.6, 1.6, 3.6] };
 function buildInv() {
   sweep(); setGlow(); for (const k in NI) delete NI[k];
   box(25, 9.6, 0.6, v3(0, 0, 1.2), M("#3a2030", { a: 0.35, e: 0.25 }), INFO.medium);
-  NI.at = new Dyn(sphereM(12), GN, "#ffffff", INFO.ion, vcMat(0.12));
+  NI.at = new Dyn(sphereM(12), GN, "#ffffff", INFO.medium, vcMat(0.12));
   for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) NI.at.set(j * GX + i, v3(GXp(i), GYp(j), 0), null, 0.62);
-  NI.at.flush();
+  NI.at.flush(); NI.at.m.thinInstanceRefreshBoundingInfo(false);   // 누르기(피킹)가 모든 원자에서 되도록
   NI.pump = B.MeshBuilder.CreatePlane("pp", { width: 25, height: 9.6 }, scene); NI.pump.position.set(0, 0, 1.6); NI.pump.material = emat("#66ff88", 0.0); NI.pump.isPickable = false; noGlow(NI.pump);
   NI.ph = []; for (let k = 0; k < 64; k++) NI.ph.push(new Pho(1.4, 0.16, 0.045));
   NI.sp = []; for (let k = 0; k < 10; k++) NI.sp.push(new Pho(1.4, 0.16, 0.04));
@@ -531,25 +539,28 @@ function buildInv() {
   NI.si = -1; NI.ts = 0;
 }
 function initInv(si) {
-  const c = ST_I[si].cfg; seed = 101 + si * 17; NI.si = si; NI.ts = ST_I[si].t0; NI.cfg = c; NI.seedI = 0; NI.nPh = 0;
+  const c = ST_I[si].cfg; seed = 101 + si * 17; NI.si = si; NI.k = 0; NI.ts = ST_I[si].t0; NI.cfg = c; NI.seedI = 0; NI.nPh = 0;
   NI.st = new Uint8Array(GN); if (c.inv) for (let k = 0; k < GN; k++) NI.st[k] = rnd() < c.inv ? 2 : 0;
   NI.p = []; NI.s = [];
   const L = c.L, Y = LVY[L];
   NI.lv.forEach((o, k) => { const y = Y[k]; o.on = y !== null && y !== undefined; o.y = y ?? 0; o.line.setEnabled(o.on); o.bar.setEnabled(o.on); if (o.on) { o.line.position.y = y; o.bar.position.y = y; } });
   // 화살표: 다시 만든다
-  [NI.arP, NI.arF, NI.arL, NI.arF2].forEach((m) => m.dispose());
+  [NI.arP, NI.arF, NI.arL, NI.arF2].forEach((m) => m.dispose(false, true));   // 재질까지 버려 쌓이지 않게
   const mk = (x, y0, y1, col, r) => wire([v3(x, y0, 0), v3(x, y1, 0)], r, emat(col));
   if (L === 2) { NI.arP = mk(14.9, Y[0] + 0.1, Y[2] - 0.1, "#66ff88", 0.08); NI.arF = mk(15.5, 0, 0.01, "#000000", 0.001); NI.arL = mk(17.4, Y[2] - 0.1, Y[0] + 0.1, lite(LNM, 0.15), 0.08); NI.arF2 = mk(15.5, 0, 0.01, "#000000", 0.001); }
   else { NI.arP = mk(14.9, Y[0] + 0.1, Y[3] - 0.1, "#66ff88", 0.08); NI.arF = mk(15.6, Y[3] - 0.1, Y[2] + 0.1, "#9aa7b8", 0.05); NI.arL = mk(17.4, Y[2] - 0.1, (L === 4 ? Y[1] : Y[0]) + 0.1, lite(LNM, 0.15), 0.08); NI.arF2 = L === 4 ? mk(15.6, Y[1] - 0.1, Y[0] + 0.1, "#9aa7b8", 0.05) : mk(15.5, 0, 0.01, "#000000", 0.001); }
 }
 const lowerOf = (L) => (L === 4 ? 1 : 0);
+const ISTEP = 1 / 30;
 function stepInv(dt, t) {
   const c = NI.cfg, L = c.L, lo = lowerOf(L), st = NI.st;
   // 씨앗 빛알
   while (NI.seedI < c.seeds.length && t >= c.seeds[NI.seedI]) { NI.p.push({ x: -13.5, j: [1, 3, 2, 0, 4][NI.seedI % 5], ph: 0 }); NI.seedI++; }
+  let nUp = 0; if (L === 2) for (let k = 0; k < GN; k++) if (st[k] === 2) nUp++;
+  const HALF = GN / 2;   // 두 준위: 원자 수가 무한히 많으면 들뜬 원자는 절반에 다가갈 뿐 넘지 못한다(60개라 생기는 들쭉날쭉을 막는다)
   for (let k = 0; k < GN; k++) {
     const s = st[k];
-    if (L === 2) { if (s === 0 && rnd() < c.pump * dt) st[k] = 2; else if (s === 2) { if (rnd() < c.pump * dt) st[k] = 0; else if (rnd() < c.sp * dt) { st[k] = 0; spont(k); } } }
+    if (L === 2) { if (s === 0 && nUp < HALF && rnd() < c.pump * dt) { st[k] = 2; nUp++; } else if (s === 2) { if (rnd() < c.pump * dt) { st[k] = 0; nUp--; } else if (rnd() < c.sp * dt) { st[k] = 0; nUp--; spont(k); } } }
     else {
       if (s === 0 && rnd() < c.pump * dt) st[k] = 3;
       else if (s === 3 && rnd() < 5 * dt) st[k] = 2;
@@ -562,7 +573,8 @@ function stepInv(dt, t) {
   for (const p of NI.p) {
     const x0 = p.x; p.x += dt * 7;
     let alive = true;
-    for (let i = 0; i < GX; i++) { const ax = GXp(i); if (x0 < ax && p.x >= ax) { const k = p.j * GX + i; if (st[k] === 2) { st[k] = lo; if (NI.p.length + keep2.length < 60) keep2.push({ x: p.x, j: (p.j + 1 + Math.floor(rnd() * 3)) % GY, ph: 0, born: 1 }); NI.nPh++; } else if (st[k] === lo) { st[k] = 2; alive = false; break; } } }
+    for (let i = 0; i < GX; i++) { const ax = GXp(i); if (x0 < ax && p.x >= ax) { const k = p.j * GX + i; if (L === 2 && nUp >= HALF && st[k] !== 2) continue;   // 절반이면 흡수와 유도 방출이 같아 투명하다
+      if (st[k] === 2) { st[k] = lo; if (L === 2) nUp--; if (NI.p.length + keep2.length < 60) keep2.push({ x: p.x, j: (p.j + 1 + Math.floor(rnd() * 3)) % GY, ph: 0, born: 1 }); NI.nPh++; } else if (st[k] === lo) { st[k] = 2; if (L === 2) nUp++; alive = false; break; } } }
     if (alive && p.x < 14) keep2.push(p);
   }
   NI.p = keep2.slice(0, 64);
@@ -574,7 +586,9 @@ function updInv(t, dt) {
   WT += dt;
   const si = stageIdx(t);
   if (si !== NI.si || t < NI.ts - 1e-6) initInv(si);
-  let guard = 0; while (NI.ts < t && guard++ < 1200) { const h = Math.min(1 / 30, t - NI.ts); stepInv(h, NI.ts + h); NI.ts += h; }
+  // 늘 같은 간격(1/30 s)으로 계산한다 — 재생하든 시간 막대를 옮기든 같은 결과
+  const t0 = ST_I[si].t0; let guard = 0;
+  while (t0 + (NI.k + 1) * ISTEP <= t + 1e-9 && guard++ < 1500) { NI.k++; NI.ts = t0 + NI.k * ISTEP; stepInv(ISTEP, NI.ts); }
   // 그리기
   const c = NI.cfg, cnt = [0, 0, 0, 0];
   for (let k = 0; k < GN; k++) { const s = NI.st[k]; cnt[s]++; NI.at.setCol(k, rgbOf(LVC[s])); }
@@ -591,16 +605,16 @@ function updInv(t, dt) {
 function graphInv(t, i) {
   const cv = $("graph"); if (!cv) return; const g = cv.getContext("2d"), W = cv.width, Hh = cv.height; g.clearRect(0, 0, W, Hh);
   const F = "'Noto Sans KR', sans-serif", c = NI.cfg; if (!c || !NI.cntNow) return;
-  const cnt = NI.cntNow, L = c.L, names = { 0: "바닥 상태", 1: "아래 레이저 준위", 2: "위 레이저 준위(준안정)", 3: "펌핑 준위" }, rows = (L === 2 ? [2, 0] : L === 3 ? [3, 2, 0] : [3, 2, 1, 0]);
-  g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("준위마다 원자 수 (전체 60개)", 14, 26);
-  const x0 = 190, x1 = W - 60, rowH = (Hh - 110) / rows.length;
+  const cnt = NI.cntNow, L = c.L, names = { 0: "바닥 상태", 1: "아래 준위", 2: "위 준위(준안정)", 3: "펌핑 준위" }, rows = (L === 2 ? [2, 0] : L === 3 ? [3, 2, 0] : [3, 2, 1, 0]);
+  g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("준위마다 원자 수 (전체 60개)", 14, 30);
+  const x0 = 178, x1 = W - 52, rowH = (Hh - 110) / rows.length;
   rows.forEach((k, r) => { const y = 60 + r * rowH + rowH / 2, w = ((x1 - x0) * cnt[k]) / GN;
-    g.fillStyle = "#a9b9cc"; g.font = `16px ${F}`; g.textAlign = "right"; g.fillText(k === 2 && L === 2 ? "들뜬 상태" : names[k], x0 - 10, y + 6);
+    g.fillStyle = "#c3d0de"; g.font = `20px ${F}`; g.textAlign = "right"; g.fillText(k === 2 && L === 2 ? "들뜬 상태" : names[k], x0 - 10, y + 6);
     g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(x0, y - 16, x1 - x0, 32); g.fillStyle = LVC[k]; g.fillRect(x0, y - 16, w, 32);
     g.textAlign = "left"; g.fillStyle = "#fff"; g.fillText(String(cnt[k]), x0 + w + 8, y + 6); });
-  const half = x0 + (x1 - x0) / 2; g.strokeStyle = "rgba(255,255,255,.4)"; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(half, 50); g.lineTo(half, Hh - 50); g.stroke(); g.setLineDash([]); g.fillStyle = "#7c8ea4"; g.font = `14px ${F}`; g.textAlign = "center"; g.fillText("절반", half, Hh - 34); g.textAlign = "left";
+  const half = x0 + (x1 - x0) / 2; g.strokeStyle = "rgba(255,255,255,.4)"; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(half, 50); g.lineTo(half, Hh - 50); g.stroke(); g.setLineDash([]); g.fillStyle = "#a9b9cc"; g.font = `19px ${F}`; g.textAlign = "center"; g.fillText("절반 (30개)", half, Hh - 34); g.textAlign = "left";
   const up = cnt[2], low = cnt[lowerOf(L)];
-  g.font = `bold 18px ${F}`; g.fillStyle = up > low ? "#66e09a" : "#ff8a7a"; g.fillText(up > low ? "밀도 반전: 빛이 증폭된다" : "반전 아님: 흡수가 더 많다", 14, Hh - 12);
+  g.font = `bold 22px ${F}`; g.fillStyle = up > low ? "#66e09a" : "#ff8a7a"; g.fillText(up > low ? "밀도 반전: 빛이 증폭된다" : "반전 아님: 흡수가 더 많다", 14, Hh - 12);
 }
 
 // ═════════════════════════ 공진기(③ · ⑤ 탭이 함께 쓴다) ═════════════════════════
@@ -623,7 +637,7 @@ function buildCavity(o = {}) {
   // 이온
   NR.ion = new Dyn(sphereM(8), CV.N, "#ffffff", INFO.cr, vcMat(0.15)); NR.ord = [];
   for (let k = 0; k < CV.N; k++) { const a = hsh(k, 1) * 2 * Math.PI, r = 0.85 * Math.sqrt(hsh(k, 2)); NR.ion.set(k, v3(-7.7 + 15.4 * hsh(k, 3), r * Math.cos(a), r * Math.sin(a)), null, 0.17); NR.ord.push(hsh(k, 4)); }
-  NR.ion.flush();
+  NR.ion.flush(); NR.ion.m.thinInstanceRefreshBoundingInfo(false);
   // 공진기 속 빛과 나가는 빛
   NR.inner = noGlow(cyl(1.0, 2 * CV.mx - 0.2, v3(0, 0, 0), emat(lite(LNM, 0.1), 0), null, { rz: Math.PI / 2, tess: 32 }));
   NR.beam = cyl(0.6, CV.out - CV.mx, v3((CV.out + CV.mx) / 2, 0, 0), emat(lite(LNM, 0.05), 0), INFO.beam, { rz: Math.PI / 2, tess: 32 });
@@ -634,7 +648,7 @@ function buildCavity(o = {}) {
   tag("전반사 거울 (100%)", v3(-CV.mx, 2.4, 0), "dim"); NR.m2Tag = tag("부분 반사 거울 (약 99%)", v3(CV.mx, 2.4, 0), "dim");
   tag(o.rodName || "루비 막대 (Cr³⁺가 든 산화 알루미늄)", v3(0, -1.6, -2.6), "dim"); if (NR.lampOn) tag("섬광등", v3(-4.5, 2.9, -1.2), "dim");
 }
-function drawCavity(x, inten, pumpK, t, sideK) {   // x: 위 준위 비율, inten: 레이저 세기(0~1), pumpK: 펌핑 세기
+function drawCavity(x, inten, pumpK, t, sideK, axial = 0) {   // axial: 문턱 아래에서도 축을 따라 오가는 빛알 수   // x: 위 준위 비율, inten: 레이저 세기(0~1), pumpK: 펌핑 세기
   for (let k = 0; k < CV.N; k++) { const up = NR.ord[k] < x, pumpL = pumpK > 0 && hsh(k, Math.floor(WT * 8)) < 0.05 * pumpK; NR.ion.setCol(k, pumpL ? rgbOf(COL.pump) : up ? rgbOf(COL.up) : [0.45, 0.12, 0.2]); }
   NR.ion.flush(true);
   if (NR.lampOn) { const f = pumpK > 0 ? pumpK * (0.75 + 0.25 * Math.sin(WT * 37) * Math.sin(WT * 13)) : 0; NR.lm.emissiveColor.set(0.12 + 0.85 * f, 0.14 + 0.9 * f, 0.18 + 0.75 * f); }
@@ -642,7 +656,7 @@ function drawCavity(x, inten, pumpK, t, sideK) {   // x: 위 준위 비율, inte
   NR.inner.material.alpha = 0.45 * Math.sqrt(I); NR.inner.setEnabled(I > 0.002);
   NR.beam.material.alpha = 0.9 * Math.sqrt(I); NR.beam.setEnabled(I > 0.002);
   NR.spot.material.alpha = Math.sqrt(I); NR.spot.setEnabled(I > 0.002); NR.spot.scaling.set(1, 1, 1);
-  const K = I > 0.002 ? Math.min(NR.pk.length, 2 + Math.round(12 * Math.sqrt(I))) : 0, span = 2 * CV.mx - 2.4;
+  const K = I > 0.002 ? Math.min(NR.pk.length, 2 + Math.round(12 * Math.sqrt(I))) : axial, span = 2 * CV.mx - 2.4;
   NR.pk.forEach((o, j) => { if (j >= K) { o.hide(); return; } const ph = (WT * 0.55 + j / K + hsh(j, 7) * 0.1) % 1, fw = ph < 0.5, u = fw ? ph * 2 : 2 - ph * 2, xx = -CV.mx + 1.2 + span * u; o.place(v3(xx, 0.35 * Math.cos(j * 2.4), 0.35 * Math.sin(j * 2.4)), v3(fw ? 1 : -1, 0, 0), LNM, 0.9, v3(0, 1, 0)); });
   // 옆으로 새는 자발 방출
   NR.side.forEach((o, j) => { if (!sideK) { o.hide(); return; } const per = 1.5, ph = (WT + j * 0.37) % per, cyc = Math.floor((WT + j * 0.37) / per); if (hsh(j, cyc) > sideK) { o.hide(); return; } const k = Math.floor(hsh(j, cyc, 3) * CV.N), a = hsh(j, cyc, 5) * 2 * Math.PI, d = v3(rr(-0.25, 0.25) * 0 + (hsh(j, cyc, 9) - 0.5) * 0.6, Math.cos(a), Math.sin(a)).normalize(); const c0 = v3(-7.7 + 15.4 * hsh(k, 3), 0, 0); o.place(c0.add(d.scale(0.6 + ph * 6)), d, LNM, 0.8); });
@@ -651,12 +665,12 @@ function drawCavity(x, inten, pumpK, t, sideK) {   // x: 위 준위 비율, inte
 // ═════════════════════════ ③ 루비 레이저 ═════════════════════════
 const ST_R = [
   { n: "레이저의 세 부분", t0: 0, d: H`1960년 메이먼이 만든 첫 레이저. ① 빛을 증폭하는 <b>매질</b>(루비 막대) ② 에너지를 넣는 <b>펌핑</b> 장치(나선형 섬광등) ③ 빛을 오가게 하는 <b>공진기</b>(양 끝의 두 거울).` },
-  { n: "펌핑: 섬광등이 번쩍", t0: 8, d: H`섬광등의 센 빛(주로 초록·파랑)을 크로뮴 이온이 흡수해 들뜨고, 곧 준안정 상태(주황)에 쌓인다. 위 준위의 이온이 점점 늘어 <b>밀도 반전</b>에 다가간다.` },
+  { n: "펌핑: 섬광등이 번쩍", t0: 8, d: H`섬광등의 센 흰빛 가운데 초록·파랑 빛을 크로뮴 이온이 흡수해 들뜨고, 곧 준안정 상태(주황)에 쌓인다. 위 준위의 이온이 점점 늘어 <b>밀도 반전</b>에 다가간다.` },
   { n: "자발 방출은 사방으로 샌다", t0: 15, d: H`들뜬 이온 몇몇이 저절로 빛알을 낸다. 대부분은 옆으로 빠져나가 버린다. 그중 <b>막대 축과 나란히</b> 나간 빛알만 거울에 부딪혀 되돌아온다.` },
   { n: "문턱을 넘으면: 발진", t0: 21, d: H`축을 따라 오가는 빛알은 지날 때마다 유도 방출로 불어난다. 한 번 왕복할 때 얻는 빛이 거울에서 잃는 빛보다 많아지는 순간(<b>문턱</b>) 빛이 폭발적으로 커진다. 이것을 <b>발진</b>이라 한다.` },
   { n: "레이저 빛이 나온다", t0: 28, d: H`부분 반사 거울은 빛의 약 1%를 내보낸다. 나온 빛은 694.3 nm의 진한 빨간빛 하나뿐이고, 가늘고 곧게 나아간다. 루비 레이저의 빛은 작은 펄스 여러 개(스파이크)로 나온다 — 그래프의 빨간 봉우리.` },
   { n: "펌핑을 멈추면", t0: 36, d: H`섬광등이 꺼지면 위 준위 이온이 레이저 빛으로 빠져나가 반전이 문턱 아래로 떨어지고 발진이 멈춘다. 레이저가 계속 빛나려면 <b>펌핑을 계속</b>해야 한다(연속 발진 레이저).` }];
-const CAM_R = [[v3(4, 0, 0), 34, -Math.PI / 2 - 0.35, 1.25], [v3(0, 0, 0), 24, -Math.PI / 2 - 0.3, 1.22], [v3(0, 0, 0), 26, -Math.PI / 2 - 0.15, 1.12], [v3(0, 0, 0), 22, -Math.PI / 2 + 0.25, 1.3], [v3(13, 0, 0), 48, -Math.PI / 2 - 0.25, 1.3], [v3(10, 0, 0), 40, -Math.PI / 2 - 0.2, 1.3]];
+const CAM_R = [[v3(4, 0, 0), 34, -Math.PI / 2 - 0.35, 1.25], [v3(0, 0, 0), 24, -Math.PI / 2 - 0.3, 1.22], [v3(0, 0, 0), 26, -Math.PI / 2 - 0.15, 1.12], [v3(0, 0, 0), 22, -Math.PI / 2 + 0.25, 1.3], [v3(14, 0, 0), 54, -Math.PI / 2 - 0.25, 1.3], [v3(3, 0, 0), 30, -Math.PI / 2 - 0.25, 1.28]];
 const RATE = (() => {   // 비율 방정식: x = 위 준위 비율, q = 공진기 속 빛
   const Wp = 0.075, tau = 200, g = 40, tc = 0.15, eps = 1e-5, dt = 0.0005, X = [], Q = [];
   let x = 0, q = 0, nx = 0;
@@ -668,7 +682,7 @@ function buildRuby() { buildCavity(); NR.oTag = tag("레이저 빛 694.3 nm", ()
 function updRuby(t, dt) {
   WT += dt;
   const [x, q] = rateAt(t), pump = t >= 8 && t < 34 ? 1 : 0, I = Math.min(1, q * 2.2);
-  drawCavity(x, I, pump, t, t >= 14.5 && t < 34 ? 0.55 : 0);
+  drawCavity(x, I, pump, t, t >= 14.5 && t < 34 ? 0.55 : 0, t >= 15 && t < 34 ? 2 : 0);
 }
 function graphRuby(t, i) {
   const cv = $("graph"); if (!cv) return; const g = cv.getContext("2d"), W = cv.width, Hh = cv.height; g.clearRect(0, 0, W, Hh);
@@ -680,9 +694,9 @@ function graphRuby(t, i) {
   g.strokeStyle = COL.up; g.lineWidth = 3.5; g.beginPath(); for (let k = 0; k <= tt / 0.05; k++) { const X = A.X(k * 0.05), Y = A.Y(RATE.X[k]); k ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke();
   g.setLineDash([8, 6]); g.strokeStyle = "#7fe7ff"; g.lineWidth = 2; g.beginPath(); g.moveTo(A.X(0), A.Y(RATE.th)); g.lineTo(A.X(44), A.Y(RATE.th)); g.stroke(); g.setLineDash([]);
   nowLine(g, A, t, T, Bm);
-  g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("루비 레이저 속에서 일어나는 일", 14, 26);
-  g.font = `16px ${F}`; g.fillStyle = COL.up; g.fillText("━ 위 준위 이온의 비율", 14, 52); g.fillStyle = "#ff7a7a"; g.fillText("■ 레이저 빛의 세기", 200, 52); g.fillStyle = "#7fe7ff"; g.fillText("┅ 문턱", 360, 52);
-  g.fillStyle = "rgba(102,255,136,.8)"; g.fillText("펌핑", A.X(19), T + 18);
+  g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("루비 레이저 속에서 일어나는 일", 14, 28);
+  g.font = `19px ${F}`; g.fillStyle = COL.up; g.fillText("━ 위 준위 이온의 비율", 14, 58); g.fillStyle = "#ff7a7a"; g.fillText("■ 레이저 빛의 세기", 214, 58); g.fillStyle = "#7fe7ff"; g.fillText("┅ 문턱", 396, 58);
+  g.fillStyle = "rgba(102,255,136,.85)"; g.textAlign = "center"; g.fillText("펌핑", A.X(21), T + 20); g.textAlign = "left";
 }
 
 // ═════════════════════════ ④ 레이저 빛의 특징 ═════════════════════════
@@ -691,10 +705,10 @@ const FNM = 633, BU = v3(-8, 4.5, 0), LZ = v3(-8, -4.5, 0), SCX = 26, LX = 12, F
 const ST_F = [
   { n: "전구의 빛과 레이저의 빛", t0: 0, d: H`위는 <b>전구</b>, 아래는 <b>헬륨–네온 레이저</b>(632.8 nm)이다. 전구의 빛은 자발 방출로, 레이저의 빛은 유도 방출로 나온다. 그 차이가 네 가지 특징을 만든다.` },
   { n: "① 단색성: 한 가지 색", t0: 8, d: H`전구는 여러 파장(색)이 섞인 빛을 낸다. 레이저는 두 준위의 에너지 차이 하나에서 나온 빛만 공진기에서 불어나므로 파장이 거의 <b>하나</b>이다. 헬륨–네온 레이저의 선폭은 0.001 nm 남짓이다.` },
-  { n: "② 결맞음: 위상이 가지런하다", t0: 16, d: H`전구의 빛알들은 제멋대로 나와 마루와 골이 어긋나 있다. 유도 방출로 나온 레이저 빛은 <b>위상이 같아</b> 마루와 마루가 줄지어 나아간다(점선 원판이 마루). 그래서 간섭 무늬를 또렷하게 만들고, 홀로그램을 찍을 수 있다.` },
+  { n: "② 결맞음: 위상이 가지런하다", t0: 16, d: H`전구의 빛알들은 제멋대로 나와 마루와 골이 어긋나 있다. 유도 방출로 나온 레이저 빛은 <b>위상이 같아</b> 마루와 마루가 줄지어 나아간다(옅은 원판이 마루). 그래서 간섭 무늬를 또렷하게 만들고, 홀로그램을 찍을 수 있다.` },
   { n: "③ 지향성: 퍼지지 않는다", t0: 24, d: H`전구 빛은 사방으로 퍼져 멀리 갈수록 넓고 어두워진다. 레이저는 거울 사이를 수백 번 오간 <b>축 방향의 빛</b>만 나오므로 거의 퍼지지 않고 곧게 나아간다. 달에 쏜 레이저도 지름 수 km 안에 모인다.` },
-  { n: "④ 높은 세기: 한 점에 모인다", t0: 32, d: H`평행하고 한 가지 색인 레이저 빛은 렌즈로 아주 작은 점(지름 수 μm)에 모을 수 있어 <b>세기</b>가 엄청나게 커진다. 1 mW 레이저 포인터도 모으면 햇빛보다 1만 배 세다 — 그래서 레이저로 금속을 자르고, 눈에는 절대 비추면 안 된다.` }];
-const CAM_F = [[v3(8, 0, 0), 44, -Math.PI / 2, 1.38], [v3(-4, 0, 0), 30, -Math.PI / 2 - 0.15, 1.35], [v3(2, -3.2, 0), 15, -Math.PI / 2 - 0.5, 1.25], [v3(9, 0, 0), 46, -Math.PI / 2 - 0.45, 1.25], [v3(11, -1, 0), 26, -Math.PI / 2 - 0.35, 1.25]];
+  { n: "④ 높은 세기: 한 점에 모인다", t0: 32, d: H`평행하고 한 가지 색인 레이저 빛은 렌즈로 아주 작은 점(지름 약 10 μm)에 모을 수 있어 <b>세기</b>가 엄청나게 커진다. 1 mW 레이저 포인터도 모으면 햇빛보다 1만 배 세다 — 그래서 레이저로 금속을 자르고, 눈에는 절대 비추면 안 된다.` }];
+const CAM_F = [[v3(8, 0, 0), 44, -Math.PI / 2, 1.38], [v3(-4, 0, 0), 30, -Math.PI / 2 - 0.15, 1.35], [v3(1, 0, 0), 31, -Math.PI / 2 - 0.2, 1.32], [v3(9, 0, 0), 46, -Math.PI / 2 - 0.45, 1.25], [v3(11, -1, 0), 26, -Math.PI / 2 - 0.35, 1.25]];
 function buildFeat() {
   sweep(); setGlow(); for (const k in NF) delete NF[k];
   // 전구
@@ -706,8 +720,8 @@ function buildFeat() {
   box(6, 1.6, 1.6, LZ.add(v3(0, 0, 0)), M("#2b3444", { e: 0.14, s: 0.6 }), INFO.hene);
   cyl(0.5, 0.3, LZ.add(v3(3.1, 0, 0)), metal("#c4ccd8"), null, { rz: Math.PI / 2 });
   box(5.6, 0.2, 1.7, LZ.add(v3(0, 0.85, 0)), emat("#ff7a4a", 0.5));
-  NF.bp = []; for (let k = 0; k < 40; k++) NF.bp.push(new Pho(1.1, 0.16, 0.04));
-  NF.tr = [-0.28, 0, 0.28].map(() => wtube(320, 0.05, emat(lite(FNM, 0.1))));
+  NF.bp = []; for (let k = 0; k < 32; k++) NF.bp.push(new Pho(1.1, 0.16, 0.04, 44));   // 짧은 빛알이라 점 44개면 충분(프레임 유지)
+  NF.tr = [-0.28, 0, 0.28].map(() => wtube(240, 0.05, emat(lite(FNM, 0.1))));
   NF.beam = cyl(0.55, 1, LZ, emat(lite(FNM, 0.1), 0.18), INFO.beam, { rz: Math.PI / 2, tess: 24 }); noGlow(NF.beam);
   NF.wf = []; for (let k = 0; k < 24; k++) { const d = B.MeshBuilder.CreateDisc("wf", { radius: 0.55, tessellation: 24, sideOrientation: B.Mesh.DOUBLESIDE }, scene); d.rotation.y = Math.PI / 2; d.material = emat("#ffb0a0", 0.35); d.isPickable = false; noGlow(d); NF.wf.push(d); }
   // 화면, 렌즈, 종이
@@ -720,7 +734,7 @@ function buildFeat() {
   NF.bBlur = cyl(2.6, 0.05, v3(FX - 0.06, BU.y, 0), emat("#ffe2a0", 0.35), null, { rz: Math.PI / 2, tess: 32 }); noGlow(NF.bBlur);
   NF.spark = ball(0.5, v3(FX - 0.1, LZ.y, 0), emat("#fff2c0"));
   tag("전구", BU.add(v3(0, 2.2, 0)), "dim"); tag("헬륨–네온 레이저", LZ.add(v3(0, 1.7, 0)), "dim");
-  tag("여러 색 · 제멋대로 위상 · 사방으로", win(8, 24, () => BU.add(v3(5, 3.2, 0))), "hot");
+  tag("여러 색 · 제멋대로 위상 · 사방으로", win(8, 24, () => BU.add(v3(6, 2.2, 0))), "hot");
   tag("한 색 · 같은 위상 · 한 방향", win(8, 24, () => LZ.add(v3(12, -1.8, 0))), "hot");
   tag("넓고 어둡게 퍼진다", win(24.5, 32, () => v3(SCX, BU.y + 7.6, 0)), "hot"); tag("작고 밝은 점", win(24.5, 32, () => v3(SCX, LZ.y - 1.6, 0)), "hot");
   tag("넓고 흐릿한 빛", win(32.5, 40, () => v3(FX, BU.y - 2.4, 0)), "dim"); tag("아주 작은 점: 종이가 탄다", win(32.5, 40, () => v3(FX, LZ.y - 2.4, 0)), "hot");
@@ -734,7 +748,8 @@ function updFeat(t, dt) {
   const lam = 1.0, x0 = LZ.x + 3.2;
   NF.tr.forEach((m, k) => { const yo = [-0.28, 0, 0.28][k]; setTube(m, (i, p, n) => { const x = x0 + ((xEnd - x0) * i) / (n - 1); p.set(x, LZ.y + yo + 0.2 * Math.sin((2 * Math.PI * (x - WT * 4)) / lam), 0.2 * yo); }); });
   NF.beam.scaling.y = xEnd - x0; NF.beam.position.x = (x0 + xEnd) / 2;
-  const wfOn = st === 2; NF.wf.forEach((d, k) => { const x = x0 + ((k + ((WT * 4) / lam) % 1) * lam) + 0.25 * lam; d.setEnabled(wfOn && x < xEnd); d.position.set(x, LZ.y, 0); });
+  const wfOn = st === 2, c0 = (((WT * 4 + 0.25 * lam - x0) % lam) + lam) % lam;   // 마루: sin 이 1 인 자리
+  NF.wf.forEach((d, k) => { const x = x0 + c0 + k * lam; d.setEnabled(wfOn && x < xEnd); d.position.set(x, LZ.y, 0); });
   NF.scr.setEnabled(s3 && !s4); NF.bSpot.setEnabled(s3 && !s4); NF.lSpot.setEnabled(s3 && !s4);
   NF.lens.forEach((m) => m.setEnabled(s4)); NF.paper.forEach((m) => m.setEnabled(s4)); NF.cone.setEnabled(s4); NF.bBlur.setEnabled(s4);
   NF.spark.setEnabled(s4); if (s4) { const k = 0.8 + 0.3 * Math.sin(WT * 23) * Math.sin(WT * 7); NF.spark.scaling.setAll(k); }
@@ -745,27 +760,28 @@ function graphFeat(t, i) {
   if (i <= 1) {
     const A = axes(g, W, Hh, L, R, T, Bm, 380, 760, 0, 1.08, [[400, "400"], [500, "500"], [600, "600"], [700, "700 nm"]], [[0, "0"], [1, "1"]], "파장", null);
     for (let w = 380; w < 760; w += 3) { g.fillStyle = wlHex(w); g.globalAlpha = 0.5; g.fillRect(A.X(w), Bm - 8, A.X(w + 3) - A.X(w) + 1, 8); } g.globalAlpha = 1;
-    const bb = (w) => { const l = w * 1e-9, T0 = 2800, c2 = 0.014388; return 1 / (l ** 5 * (Math.exp(c2 / (l * T0)) - 1)); }, m = bb(760);
+    const bb = (w) => { const l = w * 1e-9, T0 = 2700, c2 = 0.014388; return 1 / (l ** 5 * (Math.exp(c2 / (l * T0)) - 1)); }, m = bb(760);
     curve(g, (w) => (0.85 * bb(w)) / m, 380, 760, A.X, A.Y, "#ffd27a", 3.5);
     curve(g, (w) => Math.exp(-(((w - 632.8) / 0.6) ** 2)), 625, 640, A.X, A.Y, red, 3.5, 300);
-    g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛의 스펙트럼 (세기)", 14, 26);
-    g.font = `16px ${F}`; g.fillStyle = "#ffd27a"; g.fillText("━ 전구: 여러 파장이 넓게", 14, 52); g.fillStyle = red; g.fillText("━ 레이저: 632.8 nm 한 줄", 230, 52);
+    g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛의 스펙트럼 (세기, 상대값)", 14, 28);
+    g.font = `19px ${F}`; g.fillStyle = "#ffd27a"; g.fillText("━ 전구: 여러 파장이 넓게", 14, 58); g.fillStyle = red; g.fillText("━ 레이저: 632.8 nm 한 줄", 252, 58);
+    g.font = `16px ${F}`; g.fillStyle = "#a9b9cc"; g.textAlign = "right"; g.fillText("레이저 선의 폭은 크게 늘려 그림", R, T + 18); g.textAlign = "left";
     return;
   }
   if (i === 2) {
-    const rows = [["전구: 제멋대로 위상 → 더하면 들쭉날쭉", (k) => hsh(k, 3) * 6.28, "#ffd27a"], ["레이저: 같은 위상 → 더하면 크게", () => 0, red]];
-    rows.forEach(([name, phf, col], r) => { const y0 = 110 + r * 170; g.font = `16px ${F}`; g.fillStyle = col; g.fillText(name, 14, y0 - 40);
+    const rows = [["전구: 위상이 제멋대로 바뀜 → 합이 작고 들쭉날쭉", (k) => hsh(k, 3) * 6.28 + 2.6 * Math.sin(WT * (0.7 + 0.45 * k) + 2 * k), "#ffd27a"], ["레이저: 위상이 같음 → 합이 크다(보강 간섭)", () => 0, red]];
+    rows.forEach(([name, phf, col], r) => { const y0 = 110 + r * 170; g.font = `19px ${F}`; g.fillStyle = col; g.fillText(name, 14, y0 - 40);
       for (let k = 0; k < 4; k++) { g.strokeStyle = col; g.globalAlpha = 0.35; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= W - 40; x += 3) { const y = y0 + 22 * Math.sin(x / 18 + phf(k) - WT * 3); x ? g.lineTo(20 + x, y) : g.moveTo(20, y); } g.stroke(); }
       g.globalAlpha = 1; g.lineWidth = 3; g.beginPath(); for (let x = 0; x <= W - 40; x += 3) { let s = 0; for (let k = 0; k < 4; k++) s += Math.sin(x / 18 + phf(k) - WT * 3); const y = y0 + 70 + 10 * s; x ? g.lineTo(20 + x, y) : g.moveTo(20, y); } g.stroke(); });
-    g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛 네 줄기와 그 합", 14, 26);
+    g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("빛 네 줄기(옅은 선)와 그 합(진한 선)", 14, 28);
     return;
   }
   const bars = i === 3 ? [["손전등", 30, "#ffd27a"], ["레이저 포인터", 0.1, red]] : [["햇빛", 1e3, "#ffd27a"], ["레이저 포인터 1 mW", 1.3e3, red], ["렌즈로 모은 포인터", 1.3e7, red], ["금속 절단 레이저", 1e11, "#ff5a5a"]];
-  const lo = i === 3 ? -2 : 2, hi = i === 3 ? 2 : 12, x0 = 200, x1 = W - 70;
-  bars.forEach(([n, v, col], r) => { const y = 90 + r * (i === 3 ? 120 : 75), w = ((x1 - x0) * (Math.log10(v) - lo)) / (hi - lo);
-    g.fillStyle = "#a9b9cc"; g.font = `16px ${F}`; g.textAlign = "right"; g.fillText(n, x0 - 10, y + 6); g.textAlign = "left"; g.fillStyle = col; g.fillRect(x0, y - 14, Math.max(4, w), 28);
+  const lo = i === 3 ? -2 : 2, hi = i === 3 ? 2 : 12, x0 = i === 3 ? 150 : 190, x1 = W - 70;
+  bars.forEach(([n, v, col], r) => { const y = 112 + r * (i === 3 ? 120 : 72), w = ((x1 - x0) * (Math.log10(v) - lo)) / (hi - lo);
+    g.fillStyle = "#c3d0de"; g.font = `19px ${F}`; g.textAlign = "right"; g.fillText(n, x0 - 10, y + 6); g.textAlign = "left"; g.fillStyle = col; g.fillRect(x0, y - 14, Math.max(4, w), 28);
     g.fillStyle = "#fff"; g.fillText(i === 3 ? (v >= 1 ? `${v} m` : `${v * 100} cm`) : `10^${Math.round(Math.log10(v))}`.replace(/\^(\d+)/, (m, d) => [...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")), x0 + Math.max(4, w) + 8, y + 6); });
-  g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText(i === 3 ? "100 m 앞에서 빛의 지름 (눈금은 10배씩)" : "빛의 세기 (W/m², 눈금은 10배씩)", 14, 26);
+  g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText(i === 3 ? "100 m 앞에서 빛줄기의 지름" : "빛의 세기 (W/m²)", 14, 28); g.font = `19px ${F}`; g.fillStyle = "#a9b9cc"; g.fillText("막대 길이: 한 칸 갈 때마다 10배 (로그 눈금)", 14, 56);
 }
 
 // ═════════════════════════ ⑤ 직접 켜 보기 ═════════════════════════
@@ -779,7 +795,7 @@ const ST_L = [
   { n: "과제 2: 반전이 멈춘다?", t0: 20, p: [0.7, 0.98], d: H`문턱을 넘은 뒤 펌핑을 더 올려도 위 준위 이온의 수(밀도 반전)는 <b>문턱 값에 묶여</b> 더 늘지 않는다. 더 넣은 에너지는 모두 레이저 빛이 된다.` },
   { n: "과제 3: 거울을 바꾸면", t0: 40, p: [0.7, 0.9], d: H`출력 거울의 반사율을 낮추면 빛이 더 많이 빠져나가 <b>문턱이 높아지지만</b>, 문턱을 넘은 뒤에는 나오는 빛이 더 가파르게 는다. 레이저마다 알맞은 반사율이 있다.` },
   { n: "과제 4: 거울이 없으면", t0: 60, p: [1, 0.3], d: H`반사율을 아주 낮추면 빛이 오가며 불어날 수 없어 펌핑을 최대로 해도 발진하지 않는다 — 공진기는 레이저의 필수 부품이다.` }];
-const CAM_L = [[v3(6, 0, 0), 36, -Math.PI / 2 - 0.3, 1.25]];
+const CAM_L = [[v3(3.5, 0, 0), 36, -Math.PI / 2 - 0.3, 1.25]];
 function buildFree() { buildCavity({ rodCol: "#ff6680", rodName: "레이저 매질" }); NR.cur = { n: 0, out: 0 }; NR.gkey = ""; }
 function updFree(t, dt) {
   WT += dt; const s = steady(PL.P, PL.R), k = Math.min(1, dt * 4);
@@ -801,21 +817,22 @@ function graphFree() {
   const F = "'Noto Sans KR', sans-serif", s = steady(PL.P, PL.R);
   const cv = $("graph"); if (cv) {
     const g = cv.getContext("2d"), W = cv.width, Hh = cv.height; g.clearRect(0, 0, W, Hh);
-    const L = 64, R = W - 16, T = 74, Bm = Hh - 60;
+    const L = 64, R = W - 16, T = 82, Bm = Hh - 60;
     const A = axes(g, W, Hh, L, R, T, Bm, 0, 1, 0, 5, [[0, "0"], [0.5, "50"], [1, "100"]], [[0, "0"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]], "펌핑 세기 (%)", null);
     [[0.98, "#7c8ea4", 1], [0.9, "#7c8ea4", 1], [PL.R, lite(LNM, 0.2), 0]].forEach(([Rr, col, dash]) => { g.setLineDash(dash ? [7, 6] : []); curve(g, (P) => Math.min(5.2, 10 * steady(P, Rr).out), 0, 1, A.X, A.Y, col, dash ? 2 : 4, 200); });
     g.setLineDash([]);
-    if (s.th <= 1) { g.fillStyle = "#ffd24a"; g.beginPath(); g.arc(A.X(s.th), A.Y(0), 6, 0, 2 * Math.PI); g.fill(); g.font = `15px ${F}`; g.textAlign = "center"; g.fillText("문턱", A.X(s.th), A.Y(0) - 14); g.textAlign = "left"; }
+    if (s.th <= 1) { g.strokeStyle = "rgba(255,210,74,.55)"; g.lineWidth = 2; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(A.X(s.th), A.Y(0)); g.lineTo(A.X(s.th), A.Y(4.3)); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#ffd24a"; g.beginPath(); g.arc(A.X(s.th), A.Y(0), 6, 0, 2 * Math.PI); g.fill(); g.font = `19px ${F}`; g.textAlign = "center"; g.fillText(`문턱 ${Math.round(s.th * 100)}%`, clamp(A.X(s.th), L + 40, R - 40), A.Y(4.3) - 8); g.textAlign = "left"; }
     g.fillStyle = "#fff"; g.beginPath(); g.arc(A.X(PL.P), A.Y(10 * s.out), 7, 0, 2 * Math.PI); g.fill();
-    g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("나오는 레이저 빛 (mW)", 14, 26); g.font = `15px ${F}`; g.fillStyle = "#7c8ea4"; g.fillText("┅ 반사율 98%, 90%", 14, 50); g.fillStyle = lite(LNM, 0.2); g.fillText(`━ 지금 ${(PL.R * 100).toFixed(1)}%`, 170, 50);
+    g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("나오는 레이저 빛 (mW)", 14, 28); g.font = `19px ${F}`; g.fillStyle = "#a9b9cc"; g.fillText("┅ 반사율 98%, 90%", 14, 58); g.fillStyle = lite(LNM, 0.2); g.fillText(`━ 지금 반사율 ${(PL.R * 100).toFixed(1)}%`, 196, 58);
   }
   const c2 = $("graph2"); if (!c2) return; const g = c2.getContext("2d"), W = c2.width, Hh = c2.height; g.clearRect(0, 0, W, Hh);
-  const L = 64, R = W - 16, T = 74, Bm = Hh - 60;
+  const L = 64, R = W - 16, T = 82, Bm = Hh - 60;
   const A = axes(g, W, Hh, L, R, T, Bm, 0, 1, 0, 1.05, [[0, "0"], [0.5, "50"], [1, "100"]], [[0, "0"], [0.5, "0.5"], [1, "1"]], "펌핑 세기 (%)", null);
   curve(g, (P) => steady(P, PL.R).n, 0, 1, A.X, A.Y, COL.up, 4, 200);
   g.setLineDash([7, 6]); curve(g, (P) => P, 0, 1, A.X, A.Y, "#7c8ea4", 2, 50); g.setLineDash([]);
   g.fillStyle = "#fff"; g.beginPath(); g.arc(A.X(PL.P), A.Y(s.n), 7, 0, 2 * Math.PI); g.fill();
-  g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("밀도 반전 (위 준위의 이온)", 14, 26); g.font = `15px ${F}`; g.fillStyle = COL.up; g.fillText("━ 문턱을 넘으면 더 늘지 않는다", 14, 50); g.fillStyle = "#7c8ea4"; g.fillText("┅ 레이저가 없다면", 290, 50);
+  g.font = `bold 23px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("밀도 반전 (상대값)", 14, 28); g.font = `19px ${F}`; g.fillStyle = COL.up; g.fillText("━ 문턱을 넘으면 더 늘지 않는다", 14, 58); g.fillStyle = "#a9b9cc"; g.fillText("┅ 발진하지 않는다면", 300, 58);
 }
 function bindFree() {
   $("pSl").oninput = (e) => { PL.P = +e.target.value / 100; setPlay(false); syncFree(); };
@@ -827,6 +844,8 @@ function bindFree() {
 const INFO = {
   nucleus: H`<b>원자핵</b> — 원자의 한가운데. 전자는 원자핵 둘레의 정해진 에너지 준위에만 있을 수 있다.`,
   electron: H`<b>전자</b> — 아래 궤도(바닥 상태)에서 위 궤도(들뜬 상태)로 오르려면 두 준위의 에너지 차이만큼의 빛알을 흡수해야 한다. 내려올 때는 그만큼의 빛알을 낸다.`,
+  orbit: H`<b>원자와 궤도</b> — 안쪽 궤도가 바닥 상태($E_1$), 바깥 궤도가 들뜬 상태($E_2$)이다. 실제 원자에서 전자는 이런 길을 도는 알갱이가 아니지만, 정해진 에너지만 가질 수 있다는 것을 궤도 두 개로 나타냈다.`,
+  level: H`<b>에너지 준위 그림</b> — 가로선의 높이가 에너지이다. 전자는 두 선 위에만 있을 수 있고, 두 선의 차이 $E_2 - E_1$ 만큼의 에너지를 가진 빛알만 흡수하거나 낸다.`,
   medium: H`<b>매질의 원자</b> — 색은 원자가 있는 준위이다. 파랑: 바닥 상태, 청록: 아래 레이저 준위, 주황: 위 레이저 준위(준안정 상태), 보라: 펌핑 준위.`,
   ion: H`<b>크로뮴 이온(Cr³⁺)</b> — 루비는 산화 알루미늄 결정에 크로뮴이 0.05% 정도 섞인 것이다. 빛을 내는 것은 이 크로뮴 이온이다.`,
   rod: H`<b>루비 막대(매질)</b> — 메이먼의 루비는 지름 약 1 cm, 길이 약 2 cm였다. 두 끝면은 아주 평평하고 나란하게 갈았다.`,
@@ -848,7 +867,7 @@ const INFO = {
 const fact = (q, a) => `<details class="fact"><summary>${q}</summary><p>${a}</p></details>`;
 const eqCard = (title, list) => `<section class="card"><h3>${title}</h3>${list.map(([e, d]) => `<div class="eq">$$${e}$$${d ? `<small>${d}</small>` : ""}</div>`).join("")}</section>`;
 const TABS = {
-  three: { name: "① 빛과 원자의 세 가지 만남", unit: "s", build: buildThree, update: updThree, dur: 44, stages: ST_A, cam: CAM_A[0], onStage: (i) => camTo(...CAM_A[i]), graph: graphThree,
+  three: { name: "① 빛과 원자의 세 가지 만남", unit: "s", build: buildThree, update: updThree, dur: 44, stages: ST_A, cam: CAM_A[0], onStage: (i) => camFit(CAM_A[i]), graph: graphThree,
     ui: (t, i) => hlRows("atab", i, (s) => s),
     panel: () => `<section class="card"><h2>빛과 원자의 세 가지 만남</h2>
       <p>원자 속 전자는 정해진 <b>에너지 준위</b>에만 있다. 빛알이 원자를 만나면 세 가지 일 중 하나가 일어난다. 레이저는 이 가운데 <b>유도 방출</b>을 이용한다.</p>${lg([[COL.e, "전자"], [lite(LNM, 0.15), "빛알 (694 nm)"], ["#7c8ea4", "아래 궤도 E₁"], [COL.up, "위 궤도 E₂"]])}</section>
@@ -866,7 +885,7 @@ const TABS = {
         ${fact("형광등과 LED는?", "형광등, LED, 네온사인은 모두 자발 방출로 빛을 낸다. 원자마다 제각기 빛을 내므로 위상이 제멋대로이고 사방으로 퍼진다.")}
       </section>
       ${selCard}` },
-  inv: { name: "② 밀도 반전과 펌핑", unit: "s", build: buildInv, update: updInv, dur: 46, stages: ST_I, cam: CAM_I[0], onStage: (i) => camTo(...CAM_I[i]), graph: graphInv,
+  inv: { name: "② 밀도 반전과 펌핑", unit: "s", build: buildInv, update: updInv, dur: 46, stages: ST_I, cam: CAM_I[0], onStage: (i) => camFit(CAM_I[i]), graph: graphInv,
     ui: (t, i) => hlRows("itab", i, (s) => s),
     meter: () => { const c = NI.cntNow || [0, 0, 0, 0]; return ["위 준위 원자", `${c[2]} / ${GN}`]; },
     panel: () => `<section class="card"><h2>밀도 반전과 펌핑</h2>
@@ -876,7 +895,7 @@ const TABS = {
       <section class="card"><h3>준위의 수와 밀도 반전</h3><table class="cmp" id="itab"><tr><th>구조</th><th>밀도 반전</th><th>예</th></tr>
         <tr data-s="1"><td>두 준위</td><td>불가능 (최대 절반)</td><td>—</td></tr>
         <tr data-s="2"><td>세 준위</td><td>원자의 절반 넘게 올려야 한다</td><td>루비 레이저</td></tr>
-        <tr data-s="4"><td>네 준위</td><td>조금만 올려도 된다</td><td>헬륨–네온, Nd:YAG, 반도체 레이저</td></tr></table></section>
+        <tr data-s="4"><td>네 준위</td><td>조금만 올려도 된다</td><td>헬륨–네온, Nd:YAG 레이저</td></tr></table></section>
       ${eqCard("식", [[H`N_2 > N_1`, "밀도 반전: 위 준위의 원자 수가 아래 준위보다 많다"], [H`\text{증폭} \propto N_2 - N_1`, "빛알이 지날 때 늘어나는 정도는 두 수의 차이에 비례한다"], [H`hf_{\text{펌핑}} > hf_{\text{레이저}}`, "펌핑에 쓰는 빛알은 레이저 빛알보다 에너지가 크다 (루비: 초록·파랑 → 빨강)"]])}
       <section class="card"><h3>관련된 사실</h3>
         ${fact("‘반전’이라는 이름", "보통은 아래 준위에 원자가 훨씬 많다(볼츠만 분포). 위 준위가 더 많은 것은 이 순서가 뒤집힌 것이라 ‘밀도(분포) 반전’이라 부른다.")}
@@ -885,7 +904,7 @@ const TABS = {
         ${fact("헬륨–네온 레이저의 비밀", "방전으로 들뜬 헬륨 원자가 네온 원자와 부딪히며 에너지를 넘겨준다. 두 원자의 들뜬 준위 에너지가 거의 같아서 네온의 위 준위만 골라 채울 수 있다.")}
       </section>
       ${selCard}` },
-  ruby: { name: "③ 루비 레이저", unit: "s", build: buildRuby, update: updRuby, dur: 44, stages: ST_R, cam: CAM_R[0], onStage: (i) => camTo(...CAM_R[i], 1300), graph: graphRuby,
+  ruby: { name: "③ 루비 레이저", unit: "s", build: buildRuby, update: updRuby, dur: 44, stages: ST_R, cam: CAM_R[0], onStage: (i) => camFit(CAM_R[i], 1300), graph: graphRuby,
     ui: (t, i) => hlRows("rtab", i, (s) => s),
     meter: (t) => ["레이저 빛의 세기", `${Math.round(Math.min(1, rateAt(t)[1] * 2.2) * 100)}%`],
     panel: () => `<section class="card"><h2>루비 레이저 — 첫 레이저 (1960)</h2>
@@ -904,7 +923,7 @@ const TABS = {
         ${fact("왜 거울 하나는 부분 반사일까", "두 거울이 모두 100%이면 빛이 안에 갇혀 나오지 못한다. 너무 많이 내보내면 빛이 충분히 불어나지 못해 발진하지 않는다. ⑤ 탭에서 직접 바꿔 볼 수 있다.")}
       </section>
       ${selCard}` },
-  feat: { name: "④ 레이저 빛의 특징", unit: "s", build: buildFeat, update: updFeat, dur: 40, stages: ST_F, cam: CAM_F[0], onStage: (i) => camTo(...CAM_F[i], 1300), graph: graphFeat,
+  feat: { name: "④ 레이저 빛의 특징", unit: "s", build: buildFeat, update: updFeat, dur: 40, stages: ST_F, cam: CAM_F[0], onStage: (i) => camFit(CAM_F[i], 1300), graph: graphFeat,
     ui: (t, i) => hlRows("ftab", i, (s) => s),
     panel: () => `<section class="card"><h2>레이저 빛의 특징</h2>
       <p>전구와 헬륨–네온 레이저의 빛을 견주어 본다. 레이저 빛의 네 가지 특징은 모두 <b>유도 방출</b>과 <b>공진기</b>에서 나온다.</p>${lg([["#ffd27a", "전구의 빛"], [lite(FNM, 0.15), "레이저 빛 (632.8 nm)"]])}</section>
@@ -923,7 +942,7 @@ const TABS = {
         ${fact("초록 레이저 포인터", "초록 포인터는 808 nm 적외선 반도체 레이저로 Nd:YVO₄ 결정을 펌핑해 1064 nm 빛을 만들고, 이를 비선형 결정으로 파장을 반으로(532 nm) 바꾼 것이다.")}
       </section>
       ${selCard}` },
-  free: { name: "⑤ 직접 켜 보기", unit: "s", build: buildFree, update: updFree, dur: 80, stages: ST_L, cam: CAM_L[0], onStage: (i) => applyL(i), bind: bindFree,
+  free: { name: "⑤ 직접 켜 보기", unit: "s", build: buildFree, update: updFree, dur: 80, stages: ST_L, cam: CAM_L[0], onStage: (i) => { applyL(i); if (!NR.camFit) { NR.camFit = true; camFit(CAM_L[0], 600); } }, bind: bindFree,
     meter: () => ["나오는 레이저 빛", `${((NR.cur ? NR.cur.out : 0) * 10).toFixed(1)} mW`],
     panel: () => `<section class="card"><h2>직접 켜 보기</h2>
       <p>펌핑 세기와 출력 거울의 반사율을 바꾸며 레이저가 켜지는 조건을 찾아보자. 아래 <b>과제</b>를 누르면 그 과제의 처음 상태가 된다.</p>

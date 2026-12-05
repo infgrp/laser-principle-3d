@@ -41,6 +41,11 @@ const f14 = (nm) => 2997.92458 / nm;      // 진동수 (×10¹⁴ Hz)
 const fx = (x, d = 2) => x.toFixed(d).replace("-", "−");
 let TRASH = [];
 const keep = (x) => { TRASH.push(x); return x; };
+// 좁은 화면(세로로 긴 3D 창)에서는 카메라를 뒤로 물려 장면이 잘리지 않게
+function fitR(r) { const asp = canvas.clientWidth / Math.max(1, canvas.clientHeight); return r * Math.pow(Math.max(1, 1.35 / asp), 0.85); }
+function camFit(c, ms) { camTo(c[0], fitR(c[1]), c[2], c[3], ms); }
+// 보이지 않는 누르기 판: 작은 구조도 쉽게 눌러 설명을 볼 수 있게
+function pickZone(w, h, pos, info) { const m = B.MeshBuilder.CreatePlane("pz", { width: w, height: h, sideOrientation: B.Mesh.DOUBLESIDE }, scene); m.position.copyFrom(pos); m.visibility = 0; m.metadata = { info }; if (glow) glow.addExcludedMesh(m); return m; }
 function sweep() { TRASH.forEach((x) => { try { x.dispose(); } catch (e) { /* 무시 */ } }); TRASH = []; PTS.length = 0; stars(); }
 function emat(hex, a = 1) { const m = keep(new B.StandardMaterial("em", scene)); m.disableLighting = true; m.emissiveColor = C3.FromHexString(hex); m.diffuseColor = C3.Black(); m.specularColor = C3.Black(); if (a < 1) m.alpha = a; m.backFaceCulling = false; return m; }
 function metal(hex, e = 0.1) { const m = keep(new B.StandardMaterial("mt", scene)); m.diffuseColor = C3.FromHexString(hex); m.emissiveColor = C3.FromHexString(hex).scale(e); m.specularColor = new C3(0.85, 0.85, 0.85); m.specularPower = 48; m._base = C3.FromHexString(hex); m._e = e; return m; }
@@ -65,7 +70,7 @@ function wtube(n, radius, mat) {
 function setTube(m, fn) { const p = m._path; for (let i = 0; i < p.length; i++) fn(i, p[i], p.length); B.MeshBuilder.CreateTube("wt", { path: p, radius: m._r, instance: m }); }
 const perpOf = (d) => { const p = V.Cross(d, new V(0, 0, 1)); if (p.lengthSquared() < 1e-4) V.CrossToRef(d, new V(1, 0, 0), p); return p.normalize(); };
 class Pho {   // 빛알(광자) 하나: 파장에 맞는 색과 물결
-  constructor(len = 2.2, amp = 0.2, r = 0.05) { this.len = len; this.amp = amp; this.mat = emat("#ffffff"); this.m = wtube(150, r, this.mat); this.m.setEnabled(false); this.nm = 0; this.lv = 0.2; }
+  constructor(len = 2.2, amp = 0.2, r = 0.05, n = 150) { this.len = len; this.amp = amp; this.mat = emat("#ffffff"); this.m = wtube(n, r, this.mat); this.m.setEnabled(false); this.nm = 0; this.lv = 0.2; }
   color(nm) { if (nm !== this.nm) { this.nm = nm; const c = wl2rgb(nm); this.mat.emissiveColor.set(c[0], c[1], c[2]); this.lv = 0.17 * Math.pow(nm / 400, 0.85); } }
   place(head, dir, nm, s = 1, perp) {
     this.color(nm); perp = perp || perpOf(dir); const L = this.len * s, A = this.amp * s, lv = this.lv * s;

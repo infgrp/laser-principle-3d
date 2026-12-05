@@ -3,6 +3,8 @@
 const INFO = {
   nucleus: H`<b>원자핵</b> — 원자의 한가운데. 전자는 원자핵 둘레의 정해진 에너지 준위에만 있을 수 있다.`,
   electron: H`<b>전자</b> — 아래 궤도(바닥 상태)에서 위 궤도(들뜬 상태)로 오르려면 두 준위의 에너지 차이만큼의 빛알을 흡수해야 한다. 내려올 때는 그만큼의 빛알을 낸다.`,
+  orbit: H`<b>원자와 궤도</b> — 안쪽 궤도가 바닥 상태($E_1$), 바깥 궤도가 들뜬 상태($E_2$)이다. 실제 원자에서 전자는 이런 길을 도는 알갱이가 아니지만, 정해진 에너지만 가질 수 있다는 것을 궤도 두 개로 나타냈다.`,
+  level: H`<b>에너지 준위 그림</b> — 가로선의 높이가 에너지이다. 전자는 두 선 위에만 있을 수 있고, 두 선의 차이 $E_2 - E_1$ 만큼의 에너지를 가진 빛알만 흡수하거나 낸다.`,
   medium: H`<b>매질의 원자</b> — 색은 원자가 있는 준위이다. 파랑: 바닥 상태, 청록: 아래 레이저 준위, 주황: 위 레이저 준위(준안정 상태), 보라: 펌핑 준위.`,
   ion: H`<b>크로뮴 이온(Cr³⁺)</b> — 루비는 산화 알루미늄 결정에 크로뮴이 0.05% 정도 섞인 것이다. 빛을 내는 것은 이 크로뮴 이온이다.`,
   rod: H`<b>루비 막대(매질)</b> — 메이먼의 루비는 지름 약 1 cm, 길이 약 2 cm였다. 두 끝면은 아주 평평하고 나란하게 갈았다.`,
@@ -24,7 +26,7 @@ const INFO = {
 const fact = (q, a) => `<details class="fact"><summary>${q}</summary><p>${a}</p></details>`;
 const eqCard = (title, list) => `<section class="card"><h3>${title}</h3>${list.map(([e, d]) => `<div class="eq">$$${e}$$${d ? `<small>${d}</small>` : ""}</div>`).join("")}</section>`;
 const TABS = {
-  three: { name: "① 빛과 원자의 세 가지 만남", unit: "s", build: buildThree, update: updThree, dur: 44, stages: ST_A, cam: CAM_A[0], onStage: (i) => camTo(...CAM_A[i]), graph: graphThree,
+  three: { name: "① 빛과 원자의 세 가지 만남", unit: "s", build: buildThree, update: updThree, dur: 44, stages: ST_A, cam: CAM_A[0], onStage: (i) => camFit(CAM_A[i]), graph: graphThree,
     ui: (t, i) => hlRows("atab", i, (s) => s),
     panel: () => `<section class="card"><h2>빛과 원자의 세 가지 만남</h2>
       <p>원자 속 전자는 정해진 <b>에너지 준위</b>에만 있다. 빛알이 원자를 만나면 세 가지 일 중 하나가 일어난다. 레이저는 이 가운데 <b>유도 방출</b>을 이용한다.</p>${lg([[COL.e, "전자"], [lite(LNM, 0.15), "빛알 (694 nm)"], ["#7c8ea4", "아래 궤도 E₁"], [COL.up, "위 궤도 E₂"]])}</section>
@@ -42,7 +44,7 @@ const TABS = {
         ${fact("형광등과 LED는?", "형광등, LED, 네온사인은 모두 자발 방출로 빛을 낸다. 원자마다 제각기 빛을 내므로 위상이 제멋대로이고 사방으로 퍼진다.")}
       </section>
       ${selCard}` },
-  inv: { name: "② 밀도 반전과 펌핑", unit: "s", build: buildInv, update: updInv, dur: 46, stages: ST_I, cam: CAM_I[0], onStage: (i) => camTo(...CAM_I[i]), graph: graphInv,
+  inv: { name: "② 밀도 반전과 펌핑", unit: "s", build: buildInv, update: updInv, dur: 46, stages: ST_I, cam: CAM_I[0], onStage: (i) => camFit(CAM_I[i]), graph: graphInv,
     ui: (t, i) => hlRows("itab", i, (s) => s),
     meter: () => { const c = NI.cntNow || [0, 0, 0, 0]; return ["위 준위 원자", `${c[2]} / ${GN}`]; },
     panel: () => `<section class="card"><h2>밀도 반전과 펌핑</h2>
@@ -52,7 +54,7 @@ const TABS = {
       <section class="card"><h3>준위의 수와 밀도 반전</h3><table class="cmp" id="itab"><tr><th>구조</th><th>밀도 반전</th><th>예</th></tr>
         <tr data-s="1"><td>두 준위</td><td>불가능 (최대 절반)</td><td>—</td></tr>
         <tr data-s="2"><td>세 준위</td><td>원자의 절반 넘게 올려야 한다</td><td>루비 레이저</td></tr>
-        <tr data-s="4"><td>네 준위</td><td>조금만 올려도 된다</td><td>헬륨–네온, Nd:YAG, 반도체 레이저</td></tr></table></section>
+        <tr data-s="4"><td>네 준위</td><td>조금만 올려도 된다</td><td>헬륨–네온, Nd:YAG 레이저</td></tr></table></section>
       ${eqCard("식", [[H`N_2 > N_1`, "밀도 반전: 위 준위의 원자 수가 아래 준위보다 많다"], [H`\text{증폭} \propto N_2 - N_1`, "빛알이 지날 때 늘어나는 정도는 두 수의 차이에 비례한다"], [H`hf_{\text{펌핑}} > hf_{\text{레이저}}`, "펌핑에 쓰는 빛알은 레이저 빛알보다 에너지가 크다 (루비: 초록·파랑 → 빨강)"]])}
       <section class="card"><h3>관련된 사실</h3>
         ${fact("‘반전’이라는 이름", "보통은 아래 준위에 원자가 훨씬 많다(볼츠만 분포). 위 준위가 더 많은 것은 이 순서가 뒤집힌 것이라 ‘밀도(분포) 반전’이라 부른다.")}
@@ -61,7 +63,7 @@ const TABS = {
         ${fact("헬륨–네온 레이저의 비밀", "방전으로 들뜬 헬륨 원자가 네온 원자와 부딪히며 에너지를 넘겨준다. 두 원자의 들뜬 준위 에너지가 거의 같아서 네온의 위 준위만 골라 채울 수 있다.")}
       </section>
       ${selCard}` },
-  ruby: { name: "③ 루비 레이저", unit: "s", build: buildRuby, update: updRuby, dur: 44, stages: ST_R, cam: CAM_R[0], onStage: (i) => camTo(...CAM_R[i], 1300), graph: graphRuby,
+  ruby: { name: "③ 루비 레이저", unit: "s", build: buildRuby, update: updRuby, dur: 44, stages: ST_R, cam: CAM_R[0], onStage: (i) => camFit(CAM_R[i], 1300), graph: graphRuby,
     ui: (t, i) => hlRows("rtab", i, (s) => s),
     meter: (t) => ["레이저 빛의 세기", `${Math.round(Math.min(1, rateAt(t)[1] * 2.2) * 100)}%`],
     panel: () => `<section class="card"><h2>루비 레이저 — 첫 레이저 (1960)</h2>
@@ -80,7 +82,7 @@ const TABS = {
         ${fact("왜 거울 하나는 부분 반사일까", "두 거울이 모두 100%이면 빛이 안에 갇혀 나오지 못한다. 너무 많이 내보내면 빛이 충분히 불어나지 못해 발진하지 않는다. ⑤ 탭에서 직접 바꿔 볼 수 있다.")}
       </section>
       ${selCard}` },
-  feat: { name: "④ 레이저 빛의 특징", unit: "s", build: buildFeat, update: updFeat, dur: 40, stages: ST_F, cam: CAM_F[0], onStage: (i) => camTo(...CAM_F[i], 1300), graph: graphFeat,
+  feat: { name: "④ 레이저 빛의 특징", unit: "s", build: buildFeat, update: updFeat, dur: 40, stages: ST_F, cam: CAM_F[0], onStage: (i) => camFit(CAM_F[i], 1300), graph: graphFeat,
     ui: (t, i) => hlRows("ftab", i, (s) => s),
     panel: () => `<section class="card"><h2>레이저 빛의 특징</h2>
       <p>전구와 헬륨–네온 레이저의 빛을 견주어 본다. 레이저 빛의 네 가지 특징은 모두 <b>유도 방출</b>과 <b>공진기</b>에서 나온다.</p>${lg([["#ffd27a", "전구의 빛"], [lite(FNM, 0.15), "레이저 빛 (632.8 nm)"]])}</section>
@@ -99,7 +101,7 @@ const TABS = {
         ${fact("초록 레이저 포인터", "초록 포인터는 808 nm 적외선 반도체 레이저로 Nd:YVO₄ 결정을 펌핑해 1064 nm 빛을 만들고, 이를 비선형 결정으로 파장을 반으로(532 nm) 바꾼 것이다.")}
       </section>
       ${selCard}` },
-  free: { name: "⑤ 직접 켜 보기", unit: "s", build: buildFree, update: updFree, dur: 80, stages: ST_L, cam: CAM_L[0], onStage: (i) => applyL(i), bind: bindFree,
+  free: { name: "⑤ 직접 켜 보기", unit: "s", build: buildFree, update: updFree, dur: 80, stages: ST_L, cam: CAM_L[0], onStage: (i) => { applyL(i); if (!NR.camFit) { NR.camFit = true; camFit(CAM_L[0], 600); } }, bind: bindFree,
     meter: () => ["나오는 레이저 빛", `${((NR.cur ? NR.cur.out : 0) * 10).toFixed(1)} mW`],
     panel: () => `<section class="card"><h2>직접 켜 보기</h2>
       <p>펌핑 세기와 출력 거울의 반사율을 바꾸며 레이저가 켜지는 조건을 찾아보자. 아래 <b>과제</b>를 누르면 그 과제의 처음 상태가 된다.</p>
